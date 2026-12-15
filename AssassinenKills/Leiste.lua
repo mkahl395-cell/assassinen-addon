@@ -6,7 +6,7 @@ local ADDON_NAME, ns = ...
 local Leiste = {}
 ns.Leiste = Leiste
 
-local BTN_W, BTN_H, GAP, PER_ROW = 46, 20, 2, 9
+local BTN_W, BTN_H, GAP, PER_ROW = 46, 20, 2, 10
 local S, UI, Spy, Rudel, Jagd
 local frame
 local buttons = {}
@@ -43,6 +43,11 @@ local function Muted() return S.snoozeUntil and time() < S.snoozeUntil end
 
 -- Jeder Knopf: Beschriftung, Tooltip (Titel, Text), Linksklick, Rechtsklick, Zustand (an/aus/gesperrt)
 local DEFS = {
+    -- Hauptschalter: zeigt "An", solange gewarnt wird, sonst "Aus" (abgedunkelt)
+    { id = "warnen", label = "An", label2 = function() return S.warnOff and "Aus" or "An" end,
+        tip = { "Warnungen an/aus", "Schaltet alle Warnungen, Töne und Einblendungen des Addons ab, bis du wieder klickst. Kills, Tode und Screenshots werden weiter erfasst." },
+        left = function() ns.ToggleWarnings() end,
+        state = function() return S.warnOff and "off" end },
     { id = "hilfe", label = "Hilfe", red = true,
         tip = { "Hilferuf", "Links: Hilferuf an die Gilde (Position + Feind)\nNochmal klicken oder Rechts: »bin sicher«, Ruf beenden" },
         left = function()
@@ -87,6 +92,10 @@ local DEFS = {
         tip = { "Bereitschaft", "Links: Bereitschaftscheck in der Gruppe (Gift, Cooldowns, Leben)\nRechts: an die ganze Gilde" },
         left = function() ns.Bereit.Check("") end,
         right = function() ns.Bereit.Check("gilde") end },
+    { id = "gift", label = "Gift",
+        tip = { "Giftwächter", "Warnt, wenn kein Gift auf den Waffen ist, es bald abläuft oder das Blitzstrahlpulver fehlt (nur Schurken ab Stufe 20).\nKlick: diese Warnung ein- oder ausschalten." },
+        left = function() ns.Bereit.Slash("gift", "", S.poisonWarn == false and "an" or "aus") end,
+        state = function() return S.poisonWarn == false and "off" end },
     { id = "pfeil", label = "Pfeil",
         tip = { "Pfeil", "Links: Pfeil ausblenden\nRechts: Pfeil ganz ein- oder ausschalten" },
         left = function() Jagd.Clear() end,
@@ -136,6 +145,7 @@ local DEFS = {
 local function Look(b)
     local st = b.def.state and b.def.state() or nil
     b.st = st or ""
+    if b.def.label2 and b.text then b.text:SetText(b.def.label2()) end
     if b.isSkinned == true then
         ns.Design.SetKind(b, (st == "on" or b.def.red) and "red" or "iron", st == "off")
         return

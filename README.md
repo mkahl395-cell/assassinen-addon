@@ -20,7 +20,7 @@ Im Spiel sagt das Addon außerdem Bescheid, wenn jemand aus der Gilde schon eine
 ## Aussehen
 
 Die Fenster sind im **Blutbuch**-Design: Pergament im roten Lederrahmen, die Intel-Zentrale als aufgeschlagenes Buch, Wachssiegel und Blutspritzer. Bei jedem Kill erscheint kurz ein Steckbrief.
-`/assa design dunkel` schaltet auf das alte dunkle Aussehen zurück (`/assa design buch` wieder auf das Buch, danach `/reload`). `/assa steckbrief aus` schaltet den Steckbrief ab.
+`/assa design dunkel` schaltet auf das alte dunkle Aussehen zurück (`/assa design buch` wieder auf das Buch, danach `/reload`). `/assa steckbrief aus` schaltet den Steckbrief ab. Auf Schlachtfeldern und in der Arena erscheint er nicht (`/assa steckbrief bg an` schaltet ihn dort ein).
 
 ## Profile
 
@@ -30,6 +30,15 @@ In der Intel-Zentrale (Rechtsklick auf den Minimap-Knopf) einen Feind auswählen
 ## Neutrale Städte
 
 In Beutebucht, Gadgetzan, Ratschet, Ewige Warte und anderen neutralen Orten warnen nur noch KOS, Aufträge und Fehden. `/assa neutral aus` schaltet das ab, `/assa neutral hier` trägt einen fehlenden Ort ein.
+
+## Abklingzeiten
+
+Über den Namensplaketten der Feinde erscheinen Symbole für wichtige PvP-Fähigkeiten, die gerade abklingen (Verschwinden, Blenden, Eisblock, Gegenzauber, Psychischer Schrei, Abfangen, PvP-Schmuck …) mit Restzeit. Die Zeiten sind Grundwerte ohne Talente. `/assa cds test` zeigt drei Beispiel-Symbole über deinem Ziel, `/assa cds 30` macht sie größer, `/assa cds aus` schaltet sie ab.
+
+## Warnungen an/aus
+
+Ganz links in der Kommando-Leiste schaltet **An/Aus** alle Warnungen, Töne und Einblendungen ab, bis du wieder klickst (dann steht dort „Aus“). Kills, Tode und Screenshots werden weiter erfasst. Per Befehl: `/assa warnungen an|aus`.
+Der Knopf **Gift** schaltet nur den Giftwächter ein und aus (kein Gift auf den Waffen, Gift läuft ab, kein Blitzstrahlpulver).
 
 ## Befehle
 

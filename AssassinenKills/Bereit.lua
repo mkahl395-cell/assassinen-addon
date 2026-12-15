@@ -195,7 +195,7 @@ local function Warn(key, text, every)
 end
 
 function Bereit.Watch()
-    if not S.poisonWarn or UnitLevel("player") < 20 then return end
+    if S.warnOff or not S.poisonWarn or UnitLevel("player") < 20 then return end
     local _, class = UnitClass("player")
     if class ~= "ROGUE" then return end
     if UnitAffectingCombat("player") or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or IsResting() then return end

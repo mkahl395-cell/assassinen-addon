@@ -920,7 +920,8 @@ local function BuildMinimapButton()
             local t = Spy.Tier(top)
             GameTooltip:AddLine("Höchste Bedrohung: " .. t[2], t[3], t[4], t[5])
         end
-        if Spy.Muted() then GameTooltip:AddLine("Warnungen stumm (/assa ruhe aus)", 1, .6, .2) end
+        if S.warnOff then GameTooltip:AddLine("Alle Warnungen aus (Knopf »Aus« in der Leiste)", 1, .6, .2)
+        elseif Spy.Muted() then GameTooltip:AddLine("Warnungen stumm (/assa ruhe aus)", 1, .6, .2) end
         GameTooltip:AddLine("Links: Späher · Shift+Links: Ziele · Alt+Links: Leiste · Rechts: Intel · Ziehen: verschieben", .6, .6, .6)
         GameTooltip:Show()
     end)
@@ -962,6 +963,7 @@ local function BuildFlash()
 end
 
 function UI.Alert(text, important)
+    if S and S.warnOff then return end -- Hauptschalter: Warnungen aus
     if RaidNotice_AddMessage and RaidWarningFrame then
         RaidNotice_AddMessage(RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = .2, b = .2 })
     end

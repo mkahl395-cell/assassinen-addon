@@ -331,6 +331,8 @@ end
 
 function D.KillCard(rec, total)
     if not D.On() or not (ns.settings and ns.settings.killCard ~= false) then return end
+    -- Auf Schlachtfeldern und in der Arena verdeckt der Zettel nur die Sicht
+    if ns.settings.killCardBG ~= true and ns.Bilanz and ns.Bilanz.IsBattleground(rec) then return end
     if not card then BuildCard() end
     card.head:SetText("Ausgeschaltet")
     card.name:SetText("|c" .. D.ClassHex(rec.class) .. (rec.victim or "?") .. "|r")

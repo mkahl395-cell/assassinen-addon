@@ -870,6 +870,8 @@ function Rudel.Slash(cmd, raw, arg)
         Rudel.PrintRadar()
     elseif ns.Alarm and ns.Alarm.Slash(cmd, raw, arg) then
         -- erledigt
+    elseif ns.Abklingen and ns.Abklingen.Slash(cmd, raw, arg) then
+        -- erledigt
     elseif ns.Version and ns.Version.Slash(cmd, raw, arg) then
         -- Versionen / Update
     elseif ns.Bilanz and ns.Bilanz.Slash(cmd, raw, arg) then

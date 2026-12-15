@@ -33,15 +33,19 @@ local defaults = {
     autoHelp = true,     -- automatisch um Hilfe rufen (unter 50 % Leben, Feind im Nacken)
     feed = true,         -- Kills und Tode der Gilde im Chat
     poisonWarn = true,   -- Giftwächter
+    warnOff = false,     -- Hauptschalter: alle Warnungen, Töne und Einblendungen aus (Kills zählen weiter)
     layerHop = true,     -- Layerwechsel: Helfer automatisch in die Gruppe holen bzw. Einladung annehmen
     arrow = true,        -- Pfeil zu Hilferuf, Sammelpunkt und angesagtem Ziel
     aimAlarm = true,     -- Warnung, wenn ein Feind dich ins Ziel nimmt
     stealthAlarm = true, -- feindlicher Schurke/Druide verschwindet neben dir
+    cds = true,          -- Abklingzeiten wichtiger Fähigkeiten über den Feind-Plaketten
+    cdSize = 24,         -- Größe der Abklingzeit-Symbole
     outnumber = 3,       -- Übermacht-Warnung ab so vielen Feinden gleichzeitig (0 = aus)
     autoJoin = true,     -- Rudel-Einladungen von Mitgliedern automatisch annehmen
     plateBoost = true,   -- Feind-Plaketten an und Reichweite aufs Maximum (größere Späher-Reichweite)
     design = "buch",     -- Aussehen der Fenster: "buch" (Pergament und Leder) oder "dunkel"
     killCard = true,     -- Steckbrief in der Bildschirmmitte bei jedem Kill
+    killCardBG = false,  -- Steckbrief auch auf Schlachtfeldern und in der Arena
 }
 
 local band = bit.band
@@ -717,6 +721,20 @@ local function Toggle(key, arg)
 end
 ns.Toggle = Toggle
 
+-- Hauptschalter für alle Warnungen (Knopf "An/Aus" in der Kommando-Leiste, /assa warnungen an|aus)
+function ns.ToggleWarnings(arg)
+    if arg == "an" or arg == "on" then settings.warnOff = false
+    elseif arg == "aus" or arg == "off" then settings.warnOff = true
+    else settings.warnOff = not settings.warnOff end
+    if settings.warnOff then
+        Print("Alle Warnungen |cffff4040aus|r – keine Töne, Einblendungen und Gift-Hinweise mehr. Kills werden weiter gezählt. Wieder an: Knopf »Aus« in der Kommando-Leiste oder /assa warnungen an")
+    else
+        Print("Warnungen wieder |cff00ff00an|r.")
+    end
+    if ns.Leiste then ns.Leiste.Refresh() end
+    return not settings.warnOff
+end
+
 SLASH_ASSASSINEN1 = "/assa"
 SLASH_ASSASSINEN2 = "/assassinen"
 SlashCmdList.ASSASSINEN = function(input)
@@ -740,8 +758,12 @@ SlashCmdList.ASSASSINEN = function(input)
         else
             Print("Design: " .. (settings.design or "buch") .. ". Umschalten: /assa design buch | dunkel (danach /reload)")
         end
+    elseif cmd == "steckbrief" and arg:match("^bg") then
+        Print("Steckbrief auf Schlachtfeldern: " .. OnOff(Toggle("killCardBG", arg:match("^bg%s+(%S+)"))))
     elseif cmd == "steckbrief" then
         Print("Steckbrief bei Kills: " .. OnOff(Toggle("killCard", arg)))
+    elseif cmd == "warnungen" or cmd == "warnen" then
+        ns.ToggleWarnings(arg)
     elseif cmd == "todesstoss" or cmd == "todesstoß" or cmd == "kb" then
         ns.KbReport(arg)
     elseif cmd == "letzte" or cmd == "last" then
@@ -757,15 +779,17 @@ SlashCmdList.ASSASSINEN = function(input)
     else
         PrintStats()
         Print("Kills: /assa stats | letzte | todesstoss [an|aus] | shots [an|aus] | ansage [an|aus] | delay <sek>")
-        Print("Addon: /assa versionen (wer hat welche Version) | update (wie aktualisieren) | design buch|dunkel | steckbrief [an|aus]")
+        Print("Addon: /assa versionen (wer hat welche Version) | update (wie aktualisieren) | design buch|dunkel | steckbrief [an|aus] | steckbrief bg [an|aus]")
         Print("Späher: /assa spy | intel | kos <Name> [Grund] | auftrag <Name> [Grund] | akte <Name> | merken <Name> [Grund] | teilen <Name> [Spieler]")
         Print("        /assa töne  (Fenster: Ton für jede Warnung wählen)  ·  /assa töne an|aus")
+        Print("        /assa warnungen [an|aus]  (alle Warnungen ein/aus, Kills zählen weiter)")
         Print("        /assa ruhe [Minuten|aus] | töne [an|aus] | sync [an|aus] | autokos [an|aus] | zeilen <n> | minimap")
         Print("        /assa plaketten [an|aus]  (Späher-Reichweite: Feind-Plaketten an, Reichweite aufs Maximum)")
         Print("Rudel: /assa hilfe [aus] | komme | ziel | plan [Namen] | bereit [gilde] | fehde <Gilde> | fehden")
         Print("       /assa rudel (Rudel in der Nähe einladen) | autorudel [an|aus] | radar | rang | bilanz")
         Print("       /assa imziel [an|aus] | tarnalarm [an|aus] | uebermacht [Zahl|aus]  (Warnungen)")
         Print("       /assa neutral [an|aus|hier]  (Ruhe in Beutebucht, Gadgetzan & Co.)")
+        Print("       /assa cds [an|aus|Größe|test]  (Abklingzeiten über den Feind-Plaketten)")
         Print("       /assa leiste  (Kommando-Leiste: Hilfe, Ziel, Plan, Los, Sammeln, Wache, KOS … alles per Klick)")
         Print("       /assa ziele  (Zielliste: Rudel und Feinde per Klick oder Taste anvisieren)")
         Print("       /assa sammeln [Text|aus]  (Sammelpunkt hier; Alt+Klick auf die Weltkarte setzt ihn dort)")

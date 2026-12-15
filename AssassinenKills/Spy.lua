@@ -37,7 +37,8 @@ local playerName
 local REVENGE_SECONDS = 900   -- Rache zählt 15 Minuten
 
 local function Print(text) ns.Print(text) end
-local function Muted() return S.snoozeUntil and time() < S.snoozeUntil end
+-- Stumm: Hauptschalter aus (warnOff) oder "Ruhe" läuft noch
+local function Muted() return S.warnOff or (S.snoozeUntil and time() < S.snoozeUntil) end
 Spy.Muted = Muted
 
 -- Neutrale Städte: dort laufen beide Fraktionen herum, Warnungen wären Dauerlärm.
@@ -1002,6 +1003,7 @@ function Spy.Init()
     if ns.Jagd then ns.Jagd.Init() end
     if ns.Kontor then ns.Kontor.Init() end
     if ns.Alarm then ns.Alarm.Init() end
+    if ns.Abklingen then ns.Abklingen.Init() end
     if ns.Bilanz then ns.Bilanz.Init() end
     if ns.Version then ns.Version.Init() end
     if ns.Leiste then ns.Leiste.Init() end

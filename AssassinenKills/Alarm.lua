@@ -179,7 +179,7 @@ local function Redraw()
                 text = string.format("%s%s  |cffaaaaaa%s %s|r", (c.kos and "|cffff2020KOS|r " or ""), Spy.Colored(c), ClassName(c.class), Level(c)) }
         end
     end
-    if #lines == 0 then frame:Hide() return end
+    if #lines == 0 or S.warnOff then frame:Hide() return end -- Hauptschalter: Warnungen aus
     table.sort(lines, function(a, b) return a.score > b.score end)
     local out = {}
     for i, l in ipairs(lines) do if i <= 5 then out[#out + 1] = l.text end end
@@ -195,7 +195,7 @@ local function Aimed(c, key)
     if not a then
         a = { c = c, first = now }
         aiming[key] = a
-        if (not aimAlerted[key] or now - aimAlerted[key] > AIM_REALERT) and not (Spy.Calm() and not c.kos) then
+        if not S.warnOff and (not aimAlerted[key] or now - aimAlerted[key] > AIM_REALERT) and not (Spy.Calm() and not c.kos) then
             aimAlerted[key] = now
             UI.Alert(string.format("IM ZIEL: %s (%s %s) hat dich anvisiert!", Spy.Colored(c), ClassName(c.class), Level(c)), true)
             Sound("aim")
@@ -209,6 +209,7 @@ end
 ---------------------------------------------------------------------------
 
 function Alarm.ShowStealth(c, by, map, x, y, sure)
+    if S.warnOff then return end -- Hauptschalter: Warnungen aus
     local key = c.name .. "-" .. (c.realm or "")
     local now = GetTime()
     if stealthAlerted[key] and now - stealthAlerted[key] < STEALTH_REALERT then return end

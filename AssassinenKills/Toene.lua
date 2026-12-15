@@ -82,7 +82,7 @@ end
 
 -- Ton für ein Ereignis. respectMute: bei "/assa ruhe" still bleiben
 function ns.Sound(key, respectMute)
-    if not S or not S.spySound then return end
+    if not S or not S.spySound or S.warnOff then return end
     if respectMute and ns.Spy and ns.Spy.Muted and ns.Spy.Muted() then return end
     local c = Toene.Choice(key)
     if c then Toene.PlayChoice(c[1]) end
