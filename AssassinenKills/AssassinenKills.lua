@@ -139,6 +139,15 @@ local function Safe(v)
 end
 ns.Safe = Safe
 
+-- Schlachtfelder und Arena: Dort erfasst das Addon gar nichts – keine Kills, keine Tode,
+-- keine Screenshots, keine Meldungen. Gezählt wird nur Open-World-PvP.
+function ns.InBattleground()
+    local _, instanceType = IsInInstance()
+    if instanceType == "pvp" or instanceType == "arena" then return true end
+    if UnitInBattleground and Safe(UnitInBattleground("player")) then return true end
+    return (ns.Bilanz and ns.Bilanz.IsBattleground({ zone = GetRealZoneText() })) and true or false
+end
+
 ---------------------------------------------------------------------------
 -- Datenbank
 ---------------------------------------------------------------------------
@@ -406,6 +415,9 @@ local StoreKill
 
 -- via: "log" (Todesstoß laut Kampflog), "honor" (Ehrenmeldung) oder "count" (Ehrenzähler ist gestiegen)
 local function OnPlayerKill(guid, destName, byPet, via)
+    -- Schlachtfeld: nichts erfassen. Der Ehrenzähler gilt trotzdem als abgeglichen, sonst hielte
+    -- die Zähler-Erkennung spätere Open-World-Ehre für Kills, die noch fehlen.
+    if ns.InBattleground() then honorCredited = honorCredited + 1 return end
     local short = ShortName(destName)
     if short == "?" then short = nil end -- unbekannte Opfer nie als Doppelmeldung verwerfen
     if short and recentKills[short] and GetTime() - recentKills[short] < 5 then return end
@@ -511,6 +523,7 @@ end
 
 -- Nur Tode durch Spieler zählen: Monster, Stürze usw. werden nicht erfasst und beenden keine Serie
 local function OnPlayerDead()
+    if ns.InBattleground() then lastHitOnMe = nil return end -- Tod auf dem Schlachtfeld: zählt nicht, Serie bleibt
     local x, y = CurrentPosition()
     local rec = {
         t = time(),

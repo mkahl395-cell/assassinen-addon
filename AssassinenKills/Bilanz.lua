@@ -67,6 +67,8 @@ end
 local BG_ZONES = {
     ["Kriegshymnenschlucht"] = true, ["Warsong Gulch"] = true, ["Arathibecken"] = true, ["Arathi Basin"] = true,
     ["Alteractal"] = true, ["Alterac Valley"] = true, ["Auge des Sturms"] = true, ["Eye of the Storm"] = true,
+    -- Namen auf WoW Forever
+    ["Warsongschlucht"] = true, ["Sägewerk der Warsong"] = true, ["Darkspear-Inseln"] = true,
 }
 function Bilanz.IsBattleground(k)
     return k.instance == "pvp" or k.instance == "arena" or k.bg == true or (k.zone ~= nil and BG_ZONES[k.zone] == true)

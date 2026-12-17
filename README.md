@@ -35,6 +35,10 @@ In Beutebucht, Gadgetzan, Ratschet, Ewige Warte und anderen neutralen Orten warn
 
 Über den Namensplaketten der Feinde erscheinen Symbole für wichtige PvP-Fähigkeiten, die gerade abklingen (Verschwinden, Blenden, Eisblock, Gegenzauber, Psychischer Schrei, Abfangen, PvP-Schmuck …) mit Restzeit. Die Zeiten sind Grundwerte ohne Talente. `/assa cds test` zeigt drei Beispiel-Symbole über deinem Ziel, `/assa cds 30` macht sie größer, `/assa cds aus` schaltet sie ab.
 
+## Schlachtfelder
+
+Auf Schlachtfeldern und in der Arena ist die Kill-Erfassung komplett aus: keine Kills, keine Tode, keine Screenshots, kein Steckbrief, keine Meldungen. Es zählt nur Open-World-PvP. Die Webseite nimmt Schlachtfeld-Kills auch nicht an.
+
 ## Warnungen an/aus
 
 Ganz links in der Kommando-Leiste schaltet **An/Aus** alle Warnungen, Töne und Einblendungen ab, bis du wieder klickst (dann steht dort „Aus“). Kills, Tode und Screenshots werden weiter erfasst. Per Befehl: `/assa warnungen an|aus`.
