@@ -40,6 +40,11 @@ In Beutebucht, Gadgetzan, Ratschet, Ewige Warte und anderen neutralen Orten warn
 Ganz links in der Kommando-Leiste schaltet **An/Aus** alle Warnungen, Töne und Einblendungen ab, bis du wieder klickst (dann steht dort „Aus“). Kills, Tode und Screenshots werden weiter erfasst. Per Befehl: `/assa warnungen an|aus`.
 Der Knopf **Gift** schaltet nur den Giftwächter ein und aus (kein Gift auf den Waffen, Gift läuft ab, kein Blitzstrahlpulver).
 
+## Aufträge ohne Auftraggeber-Addon (Gildenleiter)
+
+Wer im Spiel einen Auftrag gibt, braucht kein Addon. Der Gildenleiter öffnet das Kontor (`/assa kontor`) und klickt **Neuer Auftrag** (oder `/assa kontor neu`): Ziel (oder „Mein Ziel“ fürs aktuelle Ziel), Anzahl Kills, Gold, Auftraggeber und Grund eintragen, „Bezahlt“ ja/nein, „Anonym“ ja/nein, **Anlegen**.
+Danach wie gewohnt **Vergeben** – die Kills zählen automatisch, oder **Erfüllt** schließt ihn von Hand. Kam das Gold erst später, bestätigt **Bezahlt** die Zahlung. Sobald der Gildenleiter hochlädt, stehen die Aufträge auf der Webseite unter „Aufträge“ und zählen bei den erfüllten Aufträgen mit.
+
 ## Befehle
 
 `/assa` zeigt alle Befehle. Fast alles geht auch per Klick über die Kommando-Leiste (`/assa leiste`).

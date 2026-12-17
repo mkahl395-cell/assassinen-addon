@@ -3,7 +3,7 @@
 ## Notes: Kills, Screenshots, Späher, Jagdkarte, Hilferuf, Zielansage, Pfeil, Sammelpunkt, Countdown, Wachposten, Kommando-Leiste, Alarme, Rangliste und Kontor für die Gilde Assassinen.
 ## Notes-deDE: Kills, Screenshots, Späher, Jagdkarte, Hilferuf, Zielansage, Pfeil, Sammelpunkt, Countdown, Wachposten, Kommando-Leiste, Alarme, Rangliste und Kontor für die Gilde Assassinen.
 ## Author: Gilde Assassinen
-## Version: 1.13.0
+## Version: 1.14.0
 ## SavedVariables: AssassinenKillsDB
 ## IconTexture: Interface\Icons\Ability_Stealth
 

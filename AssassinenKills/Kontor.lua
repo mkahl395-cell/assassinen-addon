@@ -10,6 +10,10 @@
 --   Mitglied tötet das Ziel -> Gildennachricht "X" -> Kontor zählt, legt Prämienbrief in den Postausgang
 --   Alle Kills erledigt -> "Z" an die Gilde, "ST erfuellt" an den Auftraggeber
 -- Briefe verschickt WoW nur am Briefkasten: das Kontor füllt sie aus, ein Klick schickt sie ab.
+--
+-- Aufträge ohne Addon (Absprache im Spiel, Gold per Handel oder Brief): Der Gildenleiter legt sie mit
+-- "Neuer Auftrag" selbst an (manual = true). Danach läuft alles wie oben ab Vergeben; der Auftraggeber
+-- bekommt nur keine Addon-Nachrichten. Auf der Webseite zählen sie wie alle anderen Aufträge.
 
 local ADDON_NAME, ns = ...
 local K = {}
@@ -83,6 +87,7 @@ local function SystemFilter(_, _, msg)
 end
 
 local function Notify(c)
+    if c.manual or not c.client then return end -- von Hand angelegt: Auftraggeber hat kein Addon
     Whisper(c.client, "ST", c.id, c.status, c.killsDone or 0, c.kills, c.info or "")
 end
 
@@ -181,12 +186,55 @@ end
 
 function K.Decline(id, reason)
     local c = data.contracts[id]
-    if not c or not (c.status == "angefragt" or c.status == "angenommen" or c.status == "bezahlt") then return end
-    Whisper(c.client, "DEC", c.id, reason or "")
+    if not c or not (c.status == "angefragt" or c.status == "angenommen" or c.status == "bezahlt"
+        or (c.manual and c.status == "bestaetigt")) then return end -- von Hand angelegt: auch nach Zahlung stornierbar
+    if not c.manual then Whisper(c.client, "DEC", c.id, reason or "") end
     if c.status == "bezahlt" then
         Print("Achtung: Der Auftraggeber hat bereits eine Zahlung gemeldet. Bei Bedarf erstatten.")
     end
     Touch(c, "abgelehnt", reason)
+end
+
+local function NewId()
+    local id
+    repeat id = string.format("%x%03x", time() % 0xFFFFFF, math.random(0, 0xFFF)) until not data.contracts[id]
+    return id
+end
+
+-- Auftrag von Hand anlegen (Auftraggeber ohne Addon). t: target, kills, gold, client, reason, anon, paid
+function K.Create(t)
+    local target = strtrim(t.target or ""):sub(1, 24)
+    if target == "" then Print("Bitte ein Ziel angeben.") return end
+    local kills = math.max(1, math.min(20, math.floor(tonumber(t.kills) or 1)))
+    local gold = math.floor(tonumber(t.gold) or 0)
+    if gold < 0 or gold > 100000 then Print("Ungültiger Betrag.") return end
+    local client = strtrim(t.client or ""):sub(1, 24)
+    local c = {
+        id = NewId(), manual = true, client = client ~= "" and client or nil,
+        target = target:sub(1, 1):upper() .. target:sub(2), kills = kills, gold = gold,
+        reason = strtrim(t.reason or ""):sub(1, 120), anon = t.anon or nil,
+        status = t.paid and "bestaetigt" or "angenommen", paidVerified = t.paid and time() or nil,
+        created = time(), updated = time(), killsDone = 0, killLog = {},
+    }
+    -- Klasse und Stufe aus der Akte des Spähers, falls der Feind schon gesehen wurde
+    local known = ns.Spy.Find(c.target)
+    if t.class or known then c.class = t.class or known.class end
+    if t.level or known then c.level = t.level or known.level end
+    data.contracts[c.id] = c
+    Print(string.format("Auftrag #%s angelegt: %s, %d Kill%s für %dg%s – %s.", c.id, c.target, kills, kills == 1 and "" or "s", gold,
+        c.client and (" von " .. c.client) or "", t.paid and "bezahlt, jetzt vergeben" or "Zahlung noch offen"))
+    if frame then frame.selected, frame.creating = c.id, false end
+    K.Refresh()
+    return c
+end
+
+-- Zahlung von Hand bestätigen (Gold kam per Handel oder ohne Betreff im Brief)
+function K.MarkPaid(id)
+    local c = data.contracts[id]
+    if not c or not (c.status == "angenommen" or c.status == "bezahlt") then return end
+    c.paidVerified = c.paidVerified or time()
+    Print(string.format("Zahlung für Auftrag #%s bestätigt.", id))
+    Touch(c, "bestaetigt")
 end
 
 function K.Distribute(id, assignee, rewardGold)
@@ -251,9 +299,10 @@ end
 
 function K.Complete(id)
     local c = data.contracts[id]
-    if not c or c.status ~= "vergeben" then return end
+    if not c or not (c.status == "vergeben" or c.status == "bestaetigt") then return end
     c.done = time()
-    ns.Spy.Send("Z", c.target, c.realm or "", c.id, playerName)
+    c.killsDone = math.max(c.killsDone or 0, c.kills) -- der Gildenleiter bestätigt: alles erledigt
+    if c.status == "vergeben" then ns.Spy.Send("Z", c.target, c.realm or "", c.id, playerName) end
     Touch(c, "erfuellt", "Vom Kontor abgeschlossen")
 end
 
@@ -333,7 +382,7 @@ end
 -- Fenster
 ---------------------------------------------------------------------------
 
-local LIST_ROWS = 16
+local LIST_ROWS = 15
 
 local function SortedContracts()
     local list = {}
@@ -383,7 +432,7 @@ local function BuildFrame()
         row.name:SetPoint("LEFT", 4, 0)
         row.status = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         row.status:SetPoint("RIGHT", -4, 0)
-        row:SetScript("OnClick", function(self) f.selected = self.id; K.Refresh() end)
+        row:SetScript("OnClick", function(self) f.selected, f.creating = self.id, false; K.Refresh() end)
         f.rows[i] = row
     end
 
@@ -445,6 +494,88 @@ local function BuildFrame()
     d.refund:SetPoint("BOTTOMRIGHT", -10, 10)
     d.block = Btn("Sperren", 60, function(id) K.Block(data.contracts[id].client) end, "Diesen Auftraggeber sperren")
     d.block:SetPoint("BOTTOMRIGHT", d.refund, "TOPRIGHT", 0, 6)
+    d.paid = Btn("Bezahlt", 70, K.MarkPaid, "Zahlung von Hand bestätigen – z. B. wenn das Gold per Handel kam")
+    d.paid:SetPoint("BOTTOMLEFT", d.accept, "TOPLEFT", 0, 6)
+
+    -- Neuer Auftrag von Hand: für Auftraggeber ohne Addon
+    f.newBtn = UI.TextButton(f, "Neuer Auftrag", 120, function() K.NewContract() end,
+        "Auftrag selbst anlegen – für Auftraggeber ohne Addon (Absprache im Spiel). Er zählt danach wie jeder andere auf der Webseite.")
+    f.newBtn:SetHeight(22)
+    f.newBtn:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -6)
+
+    local n = CreateFrame("Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    UI.Skin(n, .6)
+    n:SetAllPoints(d)
+    n:Hide()
+    f.new = n
+    local nTitle = n:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    nTitle:SetPoint("TOPLEFT", 10, -10)
+    nTitle:SetText("Neuer Auftrag")
+    local nHint = n:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    nHint:SetPoint("TOPLEFT", nTitle, "BOTTOMLEFT", 0, -4)
+    nHint:SetWidth(320)
+    nHint:SetJustifyH("LEFT")
+    nHint:SetText("Für Auftraggeber ohne Addon. Danach wie gewohnt vergeben – erledigte Aufträge zählen auf der Webseite.")
+    local y = -62
+    local function Field(label, w, numeric)
+        local l = n:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        l:SetPoint("TOPLEFT", 10, y)
+        l:SetText(label)
+        local e = CreateFrame("EditBox", nil, n, "InputBoxTemplate")
+        e:SetSize(w, 20)
+        e:SetPoint("TOPLEFT", 112, y + 4)
+        e:SetAutoFocus(false)
+        if numeric and e.SetNumeric then e:SetNumeric(true) end
+        e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+        y = y - 28
+        return e
+    end
+    n.target = Field("Ziel", 140)
+    n.fromTarget = UI.TextButton(n, "Mein Ziel", 70, function()
+        local Safe = ns.Safe
+        if not (Safe(UnitExists("target")) and Safe(UnitIsPlayer("target"))) then Print("Nimm zuerst einen Spieler ins Ziel.") return end
+        local name = Safe((UnitName("target")))
+        if not name then Print("Das Spiel verbirgt gerade den Namen des Ziels.") return end
+        local _, cls = UnitClass("target")
+        n.target:SetText(name)
+        n.picked = { name = name, class = Safe(cls), level = Safe(UnitLevel("target")) }
+    end, "Aktuelles Ziel übernehmen")
+    n.fromTarget:SetHeight(20)
+    n.fromTarget:SetPoint("LEFT", n.target, "RIGHT", 6, 0)
+    n.kills = Field("Anzahl Kills", 40, true)
+    n.gold = Field("Gold", 70, true)
+    n.client = Field("Auftraggeber", 140)
+    n.reason = Field("Grund", 200)
+    n.paid, n.anon = true, false
+    local function Toggle(label, key, x, tip)
+        local b = UI.TextButton(n, "", 110, nil, tip)
+        b:SetHeight(22)
+        b:SetPoint("TOPLEFT", x, y + 2)
+        local function Show() b.text:SetText(label .. ": " .. (n[key] and "ja" or "nein")) end
+        b:SetScript("OnClick", function() n[key] = not n[key]; Show() end)
+        Show()
+        return b
+    end
+    n.paidBtn = Toggle("Bezahlt", "paid", 112, "Ja: Gold ist schon da (Handel, Brief). Nein: später mit »Bezahlt« bestätigen.")
+    n.anonBtn = Toggle("Anonym", "anon", 228, "Ja: Die Webseite zeigt den Auftraggeber nicht an.")
+    n.create = UI.TextButton(n, "Anlegen", 90, function()
+        local p = n.picked and n.picked.name == n.target:GetText() and n.picked or {}
+        local c = K.Create({ target = n.target:GetText(), kills = n.kills:GetText(), gold = n.gold:GetText(),
+            client = n.client:GetText(), reason = n.reason:GetText(), anon = n.anon, paid = n.paid,
+            class = p.class, level = p.level })
+        if c then
+            for _, e in ipairs({ n.target, n.gold, n.client, n.reason }) do e:SetText("") end
+            n.kills:SetText("1")
+            n.picked = nil
+        end
+    end, "Auftrag anlegen")
+    n.create:SetHeight(22)
+    n.create:SetPoint("BOTTOMLEFT", 10, 10)
+    n.cancel = UI.TextButton(n, "Abbrechen", 80, function() f.creating = false; K.Refresh() end)
+    n.cancel:SetHeight(22)
+    n.cancel:SetPoint("LEFT", n.create, "RIGHT", 6, 0)
+    if n.create.isSkinned then ns.Design.SetKind(n.create, "red") end
 
     f.summary = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.summary:SetPoint("BOTTOMLEFT", 14, 14)
@@ -518,37 +649,43 @@ function K.Refresh()
 
     local d, c = frame.detail, data.contracts[frame.selected or ""]
     local function Show(w, on) w:SetShown(on and true or false) end
+    Show(frame.new, frame.creating)
+    Show(d, not frame.creating)
     Show(d.emblem, not c)
     if not c then
         d.title:SetText(ns.UI.C("gray") .. "Wähle links einen Auftrag.|r")
         for _, fs in ipairs({ d.status, d.client, d.deal, d.reason, d.pay, d.progress, d.info }) do fs:SetText("") end
-        for _, w in ipairs({ d.accept, d.decline, d.give, d.complete, d.refund, d.block, d.assignee, d.reward, d.assignLabel }) do Show(w, false) end
+        for _, w in ipairs({ d.accept, d.decline, d.give, d.complete, d.refund, d.block, d.paid, d.assignee, d.reward, d.assignLabel }) do Show(w, false) end
     else
         local st = K.STATUS[c.status] or { c.status, 1, 1, 1 }
         local ink = ns.UI.Book()
         d.title:SetText(string.format("Auftrag #%s: |c%s%s|r", c.id, ink and ns.Design.ClassHex(c.class) or ns.ClassColor(c.class), c.target))
         d.status:SetText(st[1])
         d.status:SetTextColor(ns.Design.Ink3(st[2], st[3], st[4]))
-        d.client:SetText(string.format("Auftraggeber: %s%s|r%s · %s", ns.UI.C("gold"), c.client, c.anon and " (anonym)" or "", date("%d.%m. %H:%M", c.created)))
+        d.client:SetText(string.format("Auftraggeber: %s%s|r%s%s · %s", ns.UI.C("gold"), c.client or "–", c.anon and " (anonym)" or "",
+            c.manual and " · von Hand angelegt" or "", date("%d.%m. %H:%M", c.created)))
         d.deal:SetText(string.format("%d Kill%s für %s%dg|r%s", c.kills, c.kills == 1 and "" or "s", ns.UI.C("gold"), c.gold,
             c.level and (" · Ziel Stufe " .. (c.level > 0 and c.level or "??")) or ""))
         d.reason:SetText(c.reason ~= "" and ("„" .. c.reason .. "“") or "")
         d.pay:SetText(c.paidVerified and (ns.UI.C("good") .. "Zahlung im Briefkasten bestätigt|r " .. date("%d.%m. %H:%M", c.paidVerified))
             or c.paidClaim and (ns.UI.C("gold") .. "Zahlung gemeldet, noch nicht im Briefkasten gesehen|r")
-            or (c.status == "angenommen" and string.format("Wartet auf Brief „Auftrag #%s“ an %s", c.id, K.Payee()) or ""))
+            or (c.status == "angenommen" and (c.manual and "Zahlung noch offen – mit »Bezahlt« bestätigen, sobald das Gold da ist"
+                or string.format("Wartet auf Brief „Auftrag #%s“ an %s", c.id, K.Payee())) or ""))
         d.progress:SetText(c.assignee and string.format("Vergeben an %s · %d/%d Kills · Prämie %s/Kill · ausgezahlt %s",
             c.assignee, c.killsDone or 0, c.kills, Money(c.reward or 0), Money(c.paidOut or 0)) or "")
         d.info:SetText(c.info or "")
 
         local s = c.status
         Show(d.accept, s == "angefragt")
-        Show(d.decline, s == "angefragt" or s == "angenommen" or s == "bezahlt")
+        Show(d.decline, s == "angefragt" or s == "angenommen" or s == "bezahlt" or (c.manual and s == "bestaetigt"))
         local canGive = s == "bestaetigt" or s == "bezahlt" or s == "vergeben"
         for _, w in ipairs({ d.give, d.assignee, d.reward, d.assignLabel }) do Show(w, canGive) end
         d.give.text:SetText(s == "vergeben" and "Neu vergeben" or "Vergeben")
-        Show(d.complete, s == "vergeben")
-        Show(d.refund, (s == "bestaetigt" or s == "bezahlt" or s == "vergeben" or s == "abgelehnt") and (c.paidVerified or c.paidClaim))
-        Show(d.block, true)
+        Show(d.complete, s == "vergeben" or s == "bestaetigt")
+        Show(d.refund, c.client and (s == "bestaetigt" or s == "bezahlt" or s == "vergeben" or s == "abgelehnt") and (c.paidVerified or c.paidClaim))
+        Show(d.block, not c.manual)
+        Show(d.paid, (s == "angenommen" or s == "bezahlt") and not c.paidVerified)
+        d.decline.text:SetText(c.manual and "Stornieren" or "Ablehnen")
         if canGive and frame.lastDetail ~= c.id then
             d.assignee:SetText(c.assignee or "alle")
             d.reward:SetText(tostring(c.reward and math.floor(c.reward / 10000) or math.floor(c.gold * (S.kontorShare or .8) / c.kills)))
@@ -569,6 +706,13 @@ end
 -- Slash: /assa kontor ...
 ---------------------------------------------------------------------------
 
+function K.NewContract()
+    if not frame then return end
+    frame.creating = true
+    frame:Show()
+    K.Refresh()
+end
+
 function K.Slash(cmd, raw, arg)
     if cmd ~= "kontor" then return false end
     local sub, rest = (raw or ""):match("^(%S*)%s*(.-)$")
@@ -588,6 +732,8 @@ function K.Slash(cmd, raw, arg)
     elseif sub == "entsperren" and rest ~= "" then
         data.blocked[rest:lower()] = nil
         Print(rest .. " ist entsperrt.")
+    elseif sub == "neu" and K.Enabled() then
+        K.NewContract()
     elseif not K.Enabled() then
         Print("ist aus. Der Gildenleiter hat es automatisch an; sonst: /assa kontor an")
     else
