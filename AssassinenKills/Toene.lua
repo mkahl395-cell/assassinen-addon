@@ -12,9 +12,10 @@ local rows = {}
 
 local SOUND_DIR = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Sounds\\"
 
--- Auswahlmöglichkeiten: id, Anzeigename, SOUNDKIT-Name, Ersatz-ID
+-- Auswahlmöglichkeiten: id, Anzeigename, SOUNDKIT-Name, Ersatz-ID, Datei im Ordner Sounds
 Toene.CHOICES = {
     { "off", "|cff888888Aus|r" },
+    { "hinweis", "Leiser Hinweis", "MAP_PING", 3175, "hinweis" }, -- Kartenpinger, falls die Datei fehlt
     { "RAID_WARNING", "Schlachtzugswarnung", "RAID_WARNING", 8959 },
     { "READY_CHECK", "Bereitschaftscheck", "READY_CHECK", 8960 },
     { "TELL_MESSAGE", "Flüstern", "TELL_MESSAGE", 3081 },
@@ -41,7 +42,7 @@ Toene.EVENTS = {
     { "aim", "Du bist im Ziel", "RAID_WARNING" },
     { "stealth", "Feind ist in die Tarnung gegangen", "ALARM3" },
     { "kos", "KOS / Auftrag / Fehde in Sicht", "RAID_WARNING" },
-    { "new", "Neuer Feind in der Nähe", "TELL_MESSAGE" },
+    { "new", "Neuer Feind in der Nähe", "hinweis" },
     { "outnumber", "Übermacht / Aufmarsch", "RAID_WARNING" },
     { "help", "Hilferuf eines Mitglieds", "RAID_WARNING" },
     { "coming", "Jemand kommt dir zu Hilfe", "TELL_MESSAGE" },
@@ -73,7 +74,7 @@ function Toene.PlayChoice(id)
             local ok, willPlay = pcall(PlaySoundFile, SOUND_DIR .. c[5] .. ext, "Master")
             if ok and willPlay then return true end
         end
-        return false
+        if not c[3] then return false end
     end
     local kit = SOUNDKIT and SOUNDKIT[c[3]] or c[4]
     local ok = pcall(PlaySound, kit, "Master")
