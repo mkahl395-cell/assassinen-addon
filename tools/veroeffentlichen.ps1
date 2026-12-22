@@ -19,7 +19,7 @@ Compress-Archive -Path $addon -DestinationPath (Join-Path $out 'AssassinenKills.
 Copy-Item (Join-Path $addon 'Assassinen-Update.bat') $out
 
 git -C $root add -A
-git -C $root commit -m "Version $ver" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C $root commit -m "Version $ver" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 git -C $root push origin HEAD
 & $gh release create "v$ver" (Join-Path $out 'AssassinenKills.zip') (Join-Path $out 'version.txt') (Join-Path $out 'Assassinen-Update.bat') --repo $repo --title "Version $ver" --notes $(if ($Notes) { $Notes } else { "Version $ver" })
 Write-Host "Veröffentlicht: Version $ver" -ForegroundColor Green

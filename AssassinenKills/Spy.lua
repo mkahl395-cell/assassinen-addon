@@ -599,25 +599,173 @@ function Spy.OnDeath(rec)
         Colored(c), rec.guess and " (vermutlich)" or "", c.name, c.wins or 0, c.losses,
         c.kos and "" or " |cffaaaaaa/assa kos " .. c.name .. "|r"))
     if S.autoKos and not c.kos and c.losses >= 3 then
-        c.kos, c.kosReason = true, "3 Niederlagen"
+        c.kos, c.kosReason, c.kosAt = true, "3 Niederlagen", time()
         Print(Colored(c) .. " steht jetzt auf deiner KOS-Liste.")
     end
     Spy.dirty = true
 end
 
+---------------------------------------------------------------------------
+-- Löschen für alle: Nur der Gildenleiter kann KOS und Aufträge bei der ganzen Gilde entfernen.
+--   D  Name Realm Zeit   Gildenleiter löscht; jedes Addon prüft selbst den Rang des Absenders
+--   DL "" Zeit           Gildenleiter meldet sich an, seine neueste Löschung ist von dann
+--   DQ "" Zeit           Mitglied fragt nach Löschungen ab dieser Zeit (war offline)
+-- intel.deleted merkt sich die Löschungen, damit auch später Eingeloggte sie nachholen.
+-- Bilanz, Notizen und Erlebnisse in der Akte bleiben immer erhalten.
+---------------------------------------------------------------------------
+
+local DELETE_KEEP_DAYS = 60
+local pendingDeletes = {}     -- Absender noch nicht prüfbar (Gildenliste lädt noch)
+local askedSince, answerAt    -- gesammelte Anfragen, eine gemeinsame Antwort
+local queryAt
+local sessionSince = 0        -- neueste bekannte Löschung beim Einloggen: ab da nachfragen
+
+function Spy.IsLeader()
+    if not IsInGuild() then return false end
+    local _, _, rankIndex = GetGuildInfo("player")
+    return rankIndex == 0
+end
+
+-- true/false, nil = Gildenliste noch nicht geladen
+local function IsLeaderName(sender)
+    if not (GetNumGuildMembers and GetGuildRosterInfo) then return end
+    local leader
+    for i = 1, GetNumGuildMembers() do
+        local n, _, rankIndex = GetGuildRosterInfo(i)
+        n = n and ns.ShortName(n)
+        if n == sender then return rankIndex == 0 end
+        if rankIndex == 0 then leader = n end
+    end
+    if not leader then return end
+    -- Falls die Gildenliste nur Vornamen führt, die Nachricht aber den vollen Namen
+    return leader == sender:match("^(%S+)")
+end
+
+local function NewestDelete()
+    local t = 0
+    for _, d in pairs(intel.deleted) do if d.t > t then t = d.t end end
+    return t
+end
+
+-- KOS und Auftrag entfernen, soweit sie älter als die Löschung sind
+local function ApplyDelete(name, realm, t)
+    local c, key = GetContact(name, realm)
+    local old = intel.deleted[key]
+    if old and old.t >= t then return false end
+    intel.deleted[key] = { name = name, realm = realm, t = t }
+    if not c then return false end
+    local gone = false
+    if c.contract and (c.contract.t or 0) <= t then c.contract, gone = nil, true end
+    if c.kos and (c.kosAt or 0) <= t then c.kos, c.kosReason, c.kosAt, gone = nil, nil, nil, true end
+    Spy.dirty = true
+    return gone, c
+end
+
+-- Beim Gildenleiter: überall löschen, auch bei Mitgliedern, die gerade offline sind
+function Spy.DeleteForAll(c)
+    if not c then return end
+    if not Spy.IsLeader() then Print("Für alle löschen kann nur der Gildenleiter.") return end
+    local id, t = c.contract and c.contract.id, time()
+    local _, key = GetContact(c.name, c.realm)
+    if intel.deleted[key] then t = math.max(t, intel.deleted[key].t + 1) end -- zweimal in derselben Sekunde
+    ApplyDelete(c.name, c.realm, t)
+    Spy.Send("D", c.name, c.realm or "", t)
+    if id and ns.Kontor then ns.Kontor.OnDeleted(id) end
+    Print(string.format("%s für alle gelöscht (KOS und Auftrag). Wer offline ist, bekommt es, sobald ihr beide online seid.", Colored(c)))
+end
+
+local function RemoveKosHere(c)
+    c.kos, c.kosReason, c.kosAt = nil, nil, nil
+    Print(Colored(c) .. " von der KOS-Liste entfernt.")
+    Spy.dirty = true
+end
+
+function Spy.AskDelete(c)
+    if not c then return end
+    if not Spy.IsLeader() then Print("Für alle löschen kann nur der Gildenleiter.") return end
+    if not (StaticPopupDialogs and StaticPopup_Show) then Spy.DeleteForAll(c) return end
+    StaticPopupDialogs["ASSASSINEN_DELETE"] = StaticPopupDialogs["ASSASSINEN_DELETE"] or {
+        text = "%s bei der ganzen Gilde von der KOS-Liste nehmen und den Auftrag löschen?",
+        button1 = "Für alle", button2 = CANCEL or "Abbrechen", button3 = "Nur KOS bei mir",
+        OnAccept = function(_, data) Spy.DeleteForAll(data) end,
+        OnAlt = function(_, data) RemoveKosHere(data) end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+    StaticPopup_Show("ASSASSINEN_DELETE", c.name, nil, c)
+end
+
+local function OnDeleteMessage(name, realm, t, sender)
+    t = tonumber(t)
+    if not t or t > time() + 86400 then return end
+    local leader = IsLeaderName(sender)
+    if leader == nil then
+        if #pendingDeletes < 200 then pendingDeletes[#pendingDeletes + 1] = { name, realm, t, sender, GetTime() } end
+        return
+    end
+    if not leader then return end
+    local gone, c = ApplyDelete(name, realm, t)
+    if gone then Print(string.format("%s hat %s gelöscht (KOS und Auftrag).", sender, Colored(c))) end
+end
+
+-- Läuft im Takt mit: Verschobenes nachholen, gesammelte Anfragen beantworten
+local function DeleteTick()
+    local now = GetTime()
+    if #pendingDeletes > 0 and now - (pendingDeletes.t or 0) > 5 then
+        if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) elseif GuildRoster then pcall(GuildRoster) end
+        local list = pendingDeletes
+        pendingDeletes = { t = now }
+        for _, p in ipairs(list) do
+            if IsLeaderName(p[4]) ~= nil then OnDeleteMessage(p[1], p[2], p[3], p[4])
+            elseif now - p[5] < 300 then pendingDeletes[#pendingDeletes + 1] = p end
+        end
+    end
+    if queryAt and now >= queryAt then
+        queryAt = nil
+        if S.guildSync and not Spy.IsLeader() then Spy.Send("DQ", "", sessionSince) end
+    end
+    if answerAt and now >= answerAt then
+        local since = askedSince or 0
+        answerAt, askedSince = nil, nil
+        local list = {}
+        for _, d in pairs(intel.deleted) do if d.t >= since then list[#list + 1] = d end end
+        table.sort(list, function(a, b) return a.t < b.t end)
+        for _, d in ipairs(list) do Spy.Send("D", d.name, d.realm or "", d.t) end
+    end
+end
+
+local function OnDeleteSync(kind, t, sender)
+    t = tonumber(t) or 0
+    if kind == "DQ" then
+        if not Spy.IsLeader() or NewestDelete() == 0 or t >= NewestDelete() then return end
+        askedSince = math.min(askedSince or t, t)
+        answerAt = answerAt or GetTime() + 5
+    elseif kind == "DL" and t > sessionSince then
+        queryAt = GetTime() + math.random() * 5
+    end
+end
+
 function Spy.SetKos(c, on, reason)
-    c.kos = on and true or nil
-    c.kosReason = on and reason ~= "" and reason or nil
-    Print(Colored(c) .. (on and " auf die KOS-Liste gesetzt." or " von der KOS-Liste entfernt."))
+    if not on and Spy.IsLeader() then Spy.AskDelete(c) return end -- der Gildenleiter wählt: für alle oder nur hier
+    if not on then RemoveKosHere(c) return end
+    c.kos, c.kosAt = true, time()
+    c.kosReason = reason ~= "" and reason or nil
+    Print(Colored(c) .. " auf die KOS-Liste gesetzt.")
     Spy.dirty = true
 end
 
 function Spy.SetContract(c, reason)
     c.contract = { by = playerName, t = time(), reason = reason ~= "" and reason or nil }
-    c.kos = true
+    c.kos, c.kosAt = true, time()
+    Spy.Undelete(c)
     Print(string.format("Auftrag erteilt: %s%s", Colored(c), reason ~= "" and (" – " .. reason) or ""))
     if S.guildSync then Spy.Send("A", c.name, c.realm, reason or "") end
     Spy.dirty = true
+end
+
+-- Neuer Auftrag auf ein früher gelöschtes Ziel: alte Löschung nicht mehr nachreichen
+function Spy.Undelete(c)
+    local _, key = GetContact(c.name, c.realm)
+    if Spy.IsLeader() then intel.deleted[key] = nil end
 end
 
 function Spy.Forget(key)
@@ -688,6 +836,8 @@ local function OnAddonMessage(prefix, msg, channel, sender)
     if ns.IsMe(sender) then return end
     local f = Split(msg)
     local kind, name, realm = f[1], f[2], f[3]
+    if kind == "DQ" or kind == "DL" then OnDeleteSync(kind, f[3], sender) return end
+    if kind == "D" and name and name ~= "" then OnDeleteMessage(name, realm, f[4], sender) return end
     if not name or name == "" then return end
     local c = GetContact(name, realm, true)
 
@@ -715,7 +865,7 @@ local function OnAddonMessage(prefix, msg, channel, sender)
             c.class = (f[9] and f[9] ~= "") and f[9] or c.class
         end
         c.contract = ct
-        c.kos = true
+        c.kos, c.kosAt = true, time()
         local forMe = ct.assignee and Spy.IsAssigned(ct.assignee, playerName)
         local reward = (ct.reward or 0) > 0 and string.format(" – Prämie %s pro Kill", Spy.Money(ct.reward)) or ""
         if ct.id and not forMe then
@@ -832,6 +982,7 @@ function Spy.Tick()
         end
     end
     if tickCount % 5 == 0 and ns.CheckHonorCounter then ns.CheckHonorCounter() end
+    pcall(DeleteTick)
     if #sendQueue > 0 and GetTime() - lastSend >= 1 then
         lastSend = GetTime()
         pcall(C_ChatInfo.SendAddonMessage, MSG_PREFIX, table.remove(sendQueue, 1), "GUILD")
@@ -866,6 +1017,13 @@ function Spy.Slash(cmd, raw, arg)
         if not name then Print("Benutzung: /assa kos <Name> [Grund]") return true end
         local c = Spy.Find(name) or GetContact(name, nil, true)
         Spy.SetKos(c, not c.kos, reason)
+    elseif cmd == "loeschen" or cmd == "löschen" then
+        local c = Spy.Find(raw)
+        if not c and raw ~= "" and Spy.IsLeader() then -- eigene Akte schon vergessen, bei den anderen steht er noch
+            c = GetContact(raw:sub(1, 1):upper() .. raw:sub(2), nil, true)
+        end
+        if not c then Print("Benutzung: /assa loeschen <Name>  (KOS und Auftrag für die ganze Gilde, nur Gildenleiter)") return true end
+        Spy.AskDelete(c)
     elseif cmd == "merken" or cmd == "profil" then
         local name, reason = NameAndRest(raw)
         if not name then Print("Benutzung: /assa merken <Name> [warum er auf der Liste ist]") return true end
@@ -969,6 +1127,20 @@ function Spy.Init()
     intel = ns.db.intel
     intel.contacts = intel.contacts or {}
     contacts = intel.contacts
+    intel.deleted = intel.deleted or {}
+    for key, d in pairs(intel.deleted) do
+        if d.t < time() - DELETE_KEEP_DAYS * 86400 then intel.deleted[key] = nil end
+    end
+    sessionSince = NewestDelete()
+    -- Verpasste Löschungen nachholen, sobald Gilde und Gildenliste geladen sind
+    C_Timer.After(20, function()
+        if not IsInGuild() then return end
+        if Spy.IsLeader() then
+            if NewestDelete() > 0 then Spy.Send("DL", "", NewestDelete()) end
+        else
+            queryAt = GetTime() + math.random() * 10
+        end
+    end)
     playerName = ns.PlayerName()
     ns.WatchSelfName(function(n) playerName = n end)
 

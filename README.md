@@ -49,6 +49,16 @@ Der Knopf **Gift** schaltet nur den Giftwächter ein und aus (kein Gift auf den 
 Wer im Spiel einen Auftrag gibt, braucht kein Addon. Der Gildenleiter öffnet das Kontor (`/assa kontor`) und klickt **Neuer Auftrag** (oder `/assa kontor neu`): Ziel (oder „Mein Ziel“ fürs aktuelle Ziel), Anzahl Kills, Gold, Auftraggeber und Grund eintragen, „Bezahlt“ ja/nein, „Anonym“ ja/nein, **Anlegen**.
 Danach wie gewohnt **Vergeben** – die Kills zählen automatisch, oder **Erfüllt** schließt ihn von Hand. Kam das Gold erst später, bestätigt **Bezahlt** die Zahlung. Sobald der Gildenleiter hochlädt, stehen die Aufträge auf der Webseite unter „Aufträge“ und zählen bei den erfüllten Aufträgen mit.
 
+## KOS und Aufträge löschen (Gildenleiter)
+
+Für die ganze Gilde löschen kann nur der Gildenleiter:
+- **KOS weg** (Akte, Rechtsklick in der Liste oder Kommando-Leiste) fragt nach: **Für alle** oder **Nur KOS bei mir**.
+- Hat ein Ziel einen Auftrag, steht in der Akte statt „Auftrag“ der Knopf **Löschen**.
+- Im Kontor löscht **Löschen** den gewählten Auftrag. Offene verschwinden nach dem nächsten Hochladen auch von der Webseite, erfüllte zählen dort weiter.
+- Per Befehl: `/assa loeschen <Name>`.
+
+Bilanz, Notizen und Erlebnisse bleiben erhalten. Wer offline war, bekommt die Löschung, sobald er und der Gildenleiter gleichzeitig online sind. Alle brauchen dafür Version 1.16.0. Bei allen anderen Mitgliedern gilt „KOS weg“ weiter nur für die eigene Liste.
+
 ## Befehle
 
 `/assa` zeigt alle Befehle. Fast alles geht auch per Klick über die Kommando-Leiste (`/assa leiste`).

@@ -729,8 +729,9 @@ local function BuildIntel()
     d.save:SetPoint("LEFT", d.kos, "RIGHT", 3, 0)
     d.contractBtn = TextButton(d, "Auftrag", bw[3], function()
         local c = Spy.Get(intelFrame.selected)
-        if c then Spy.SetContract(c, d.note:GetText() or "") end
-    end, "Gildenauftrag: alle Assassinen mit dem Addon bekommen das Ziel auf ihre KOS-Liste. »Warum auf der Liste« wird als Grund mitgeschickt.")
+        if not c then return end
+        if c.contract and Spy.IsLeader() then Spy.AskDelete(c) else Spy.SetContract(c, d.note:GetText() or "") end
+    end, "Gildenauftrag: alle Assassinen mit dem Addon bekommen das Ziel auf ihre KOS-Liste. »Warum auf der Liste« wird als Grund mitgeschickt. Hat das Ziel schon einen Auftrag, löscht ihn der Gildenleiter hier für alle.")
     d.contractBtn:SetHeight(22)
     d.contractBtn:SetPoint("LEFT", d.save, "RIGHT", 3, 0)
     d.forget = TextButton(d, "Vergessen", bw[4], function()
@@ -827,6 +828,7 @@ local function RefreshIntel()
             or string.format("%sOffener Auftrag|r von %s%s", UI.C("bad"), ct.by or "?", ct.reason and (": " .. ct.reason) or "")) or "")
         d.kos.text:SetText(c.kos and "KOS weg" or "KOS")
         d.save.text:SetText(c.saved and "Gemerkt" or "Merken")
+        d.contractBtn.text:SetText(c.contract and Spy.IsLeader() and "Löschen" or "Auftrag")
         if d.save.isSkinned == true then D.SetKind(d.save, c.saved and "red" or "parchment") end
         if d.kos.isSkinned == true then D.SetKind(d.kos, c.kos and "red" or "parchment") end
         if not d.note:HasFocus() then d.note:SetText(c.note or "") end

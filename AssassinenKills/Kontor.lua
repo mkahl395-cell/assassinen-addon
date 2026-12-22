@@ -250,7 +250,8 @@ function K.Distribute(id, assignee, rewardGold)
     contact.class = contact.class or c.class
     contact.contract = { by = playerName, t = time(), reason = c.reason ~= "" and c.reason or nil,
         id = c.id, count = c.kills, reward = c.reward, assignee = c.assignee }
-    contact.kos = true
+    contact.kos, contact.kosAt = true, time()
+    ns.Spy.Undelete(contact)
     ns.Spy.Send("A", c.target, c.realm or "", c.reason or "", c.id, c.kills, c.reward, c.assignee, c.class or "")
     Print(string.format("Auftrag #%s an |cffffd100%s|r vergeben, Prämie %s pro Kill.", id, c.assignee, Money(c.reward)))
     Touch(c, "vergeben")
@@ -308,12 +309,49 @@ end
 
 function K.Refund(id)
     local c = data.contracts[id]
-    if not c or not (c.status == "bestaetigt" or c.status == "bezahlt" or c.status == "vergeben" or c.status == "abgelehnt") then return end
+    if not c or not (c.status == "bestaetigt" or c.status == "bezahlt" or c.status == "vergeben" or c.status == "abgelehnt"
+        or (c.status == "abgebrochen" and c.client)) then return end
     Queue({ kind = "refund", id = c.id, to = c.client, copper = c.gold * 10000,
         subject = "Erstattung Auftrag #" .. c.id, body = "Euer Auftrag wurde nicht ausgeführt. Hier ist euer Gold zurück." })
     if c.status == "vergeben" then ns.Spy.Send("Z", c.target, c.realm or "", c.id, "Erstattet") end
     Print(string.format("Erstattung von %dg an %s liegt im Postausgang.", c.gold, c.client))
     Touch(c, "erstattet")
+end
+
+-- Der Gildenleiter hat das Ziel für alle gelöscht (Akte oder KOS-Liste): vergebenen Auftrag beenden
+function K.OnDeleted(id)
+    local c = data and data.contracts[id]
+    if c and c.status == "vergeben" then Touch(c, "abgebrochen", "Vom Gildenleiter gelöscht") end
+end
+
+-- Auftrag aus dem Kontor löschen. Offene werden abgebrochen und verschwinden von der Webseite,
+-- erfüllte zählen dort weiter. Der Eintrag bleibt versteckt gespeichert, damit der Upload das mitteilt.
+function K.Delete(id)
+    local c = data.contracts[id]
+    if not c or not ns.Spy.IsLeader() then return end
+    c.hidden = true
+    if frame and frame.selected == id then frame.selected = nil end
+    if ORDER[c.status] then Touch(c, "abgebrochen", "Vom Gildenleiter gelöscht") end
+    local contact = ns.Spy.ContactFor(c.target, c.realm)
+    if contact.contract and contact.contract.id == id then ns.Spy.DeleteForAll(contact) end
+    Print(string.format("Auftrag #%s gelöscht.", id))
+    K.Refresh()
+end
+
+function K.AskDelete(id)
+    local c = data.contracts[id]
+    if not c then return end
+    if not ns.Spy.IsLeader() then Print("Aufträge löschen kann nur der Gildenleiter.") return end
+    if not (StaticPopupDialogs and StaticPopup_Show) then K.Delete(id) return end
+    StaticPopupDialogs["ASSASSINEN_KONTOR_DELETE"] = StaticPopupDialogs["ASSASSINEN_KONTOR_DELETE"] or {
+        text = "Auftrag gegen %s für die ganze Gilde löschen?%s",
+        button1 = "Löschen", button2 = CANCEL or "Abbrechen",
+        OnAccept = function(_, contractId) K.Delete(contractId) end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+    local owed = ORDER[c.status] and c.client and (c.paidVerified or c.paidClaim)
+    StaticPopup_Show("ASSASSINEN_KONTOR_DELETE", c.target,
+        owed and "\n\nDas Gold wird dabei nicht erstattet. Dafür vorher »Erstatten« drücken." or "", id)
 end
 
 function K.Block(name)
@@ -386,7 +424,7 @@ local LIST_ROWS = 15
 
 local function SortedContracts()
     local list = {}
-    for _, c in pairs(data.contracts) do list[#list + 1] = c end
+    for _, c in pairs(data.contracts) do if not c.hidden then list[#list + 1] = c end end
     table.sort(list, function(a, b)
         local oa, ob = ORDER[a.status] or 9, ORDER[b.status] or 9
         if oa ~= ob then return oa < ob end
@@ -491,9 +529,11 @@ local function BuildFrame()
     d.complete = Btn("Erfüllt", 60, K.Complete, "Auftrag von Hand als erfüllt abschließen")
     d.complete:SetPoint("LEFT", d.give, "RIGHT", 6, 0)
     d.refund = Btn("Erstatten", 70, K.Refund, "Gold per Brief an den Auftraggeber zurückschicken (am Briefkasten)")
-    d.refund:SetPoint("BOTTOMRIGHT", -10, 10)
     d.block = Btn("Sperren", 60, function(id) K.Block(data.contracts[id].client) end, "Diesen Auftraggeber sperren")
-    d.block:SetPoint("BOTTOMRIGHT", d.refund, "TOPRIGHT", 0, 6)
+    d.block:SetPoint("BOTTOMRIGHT", -10, 38) -- zweite Reihe: unten wäre »Erfüllt« verdeckt
+    d.refund:SetPoint("RIGHT", d.block, "LEFT", -6, 0)
+    d.del = Btn("Löschen", 60, K.AskDelete, "Auftrag für die ganze Gilde löschen (nur Gildenleiter). Erfüllte Aufträge zählen auf der Webseite weiter.")
+    d.del:SetPoint("RIGHT", d.refund, "LEFT", -6, 0)
     d.paid = Btn("Bezahlt", 70, K.MarkPaid, "Zahlung von Hand bestätigen – z. B. wenn das Gold per Handel kam")
     d.paid:SetPoint("BOTTOMLEFT", d.accept, "TOPLEFT", 0, 6)
 
@@ -655,7 +695,7 @@ function K.Refresh()
     if not c then
         d.title:SetText(ns.UI.C("gray") .. "Wähle links einen Auftrag.|r")
         for _, fs in ipairs({ d.status, d.client, d.deal, d.reason, d.pay, d.progress, d.info }) do fs:SetText("") end
-        for _, w in ipairs({ d.accept, d.decline, d.give, d.complete, d.refund, d.block, d.paid, d.assignee, d.reward, d.assignLabel }) do Show(w, false) end
+        for _, w in ipairs({ d.accept, d.decline, d.give, d.complete, d.refund, d.block, d.paid, d.del, d.assignee, d.reward, d.assignLabel }) do Show(w, false) end
     else
         local st = K.STATUS[c.status] or { c.status, 1, 1, 1 }
         local ink = ns.UI.Book()
@@ -682,7 +722,8 @@ function K.Refresh()
         for _, w in ipairs({ d.give, d.assignee, d.reward, d.assignLabel }) do Show(w, canGive) end
         d.give.text:SetText(s == "vergeben" and "Neu vergeben" or "Vergeben")
         Show(d.complete, s == "vergeben" or s == "bestaetigt")
-        Show(d.refund, c.client and (s == "bestaetigt" or s == "bezahlt" or s == "vergeben" or s == "abgelehnt") and (c.paidVerified or c.paidClaim))
+        Show(d.refund, c.client and (s == "bestaetigt" or s == "bezahlt" or s == "vergeben" or s == "abgelehnt" or s == "abgebrochen") and (c.paidVerified or c.paidClaim))
+        Show(d.del, ns.Spy.IsLeader())
         Show(d.block, not c.manual)
         Show(d.paid, (s == "angenommen" or s == "bezahlt") and not c.paidVerified)
         d.decline.text:SetText(c.manual and "Stornieren" or "Ablehnen")
